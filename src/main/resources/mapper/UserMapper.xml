@@ -19,9 +19,17 @@
 
     <select id="findByUserNameVuln03" parameterType="String" resultMap="User">
         select * from users
-        <if test="order != null">
-            order by ${order} asc
-        </if>
+        <choose>
+            <when test="order != null and 'id'.equalsIgnoreCase(order.trim())">
+                order by id asc
+            </when>
+            <when test="order != null and 'username'.equalsIgnoreCase(order.trim())">
+                order by username asc
+            </when>
+            <when test="order != null and 'password'.equalsIgnoreCase(order.trim())">
+                order by password asc
+            </when>
+        </choose>
     </select>
 
     <select id="findById" resultMap="User">
