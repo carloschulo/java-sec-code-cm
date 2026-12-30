@@ -1,5 +1,6 @@
 package org.joychou.security;
 
+import org.joychou.config.SafeDomainParser;
 import org.joychou.config.WebConfig;
 import org.joychou.security.ssrf.SSRFChecker;
 import org.joychou.security.ssrf.SocketHook;
@@ -41,7 +42,8 @@ public class SecurityUtil {
     public static String gethost(String url) {
         try {
             URI uri = new URI(url);
-            return uri.getHost().toLowerCase();
+            String host = uri.getHost();
+            return host == null ? "" : host.toLowerCase();
         } catch (URISyntaxException e) {
             return "";
         }
@@ -59,6 +61,10 @@ public class SecurityUtil {
 
         if (null == url){
             return null;
+        }
+
+        if (WebConfig.getSafeDomains().isEmpty()) {
+            new SafeDomainParser();
         }
 
         ArrayList<String> safeDomains = WebConfig.getSafeDomains();

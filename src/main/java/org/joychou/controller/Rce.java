@@ -2,6 +2,7 @@ package org.joychou.controller;
 
 import groovy.lang.GroovyShell;
 import lombok.extern.slf4j.Slf4j;
+import org.joychou.security.SecurityUtil;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -93,8 +94,45 @@ public class Rce {
      */
     @GetMapping("/jscmd")
     public void jsEngine(String jsurl) throws Exception{
+        if (jsurl == null || SecurityUtil.checkURL(jsurl) == null) {
+            return;
+        }
+        if (jsurl.contains("\"") || jsurl.contains("\\") || jsurl.contains("\n") || jsurl.contains("\r")) {
+            return;
+        }
         // js nashorn javascript ecmascript
-        ScriptEngine engine = new ScriptEngineManager().getEngineByName("js");
+        ScriptEngine engine = null;
+        try {
+            Class<?> factoryClass = Class.forName("jdk.nashorn.api.scripting.NashornScriptEngineFactory");
+            Class<?> classFilterClass = Class.forName("jdk.nashorn.api.scripting.ClassFilter");
+            Object filter = java.lang.reflect.Proxy.newProxyInstance(
+                    classFilterClass.getClassLoader(),
+                    new Class<?>[]{classFilterClass},
+                    (proxy, method, methodArgs) -> {
+                        if ("exposeToScripts".equals(method.getName())) {
+                            return Boolean.FALSE;
+                        }
+                        if ("equals".equals(method.getName()) && methodArgs != null && methodArgs.length == 1) {
+                            return proxy == methodArgs[0];
+                        }
+                        if ("hashCode".equals(method.getName())) {
+                            return System.identityHashCode(proxy);
+                        }
+                        if ("toString".equals(method.getName())) {
+                            return "SandboxedClassFilter";
+                        }
+                        return null;
+                    }
+            );
+            Object factory = factoryClass.getDeclaredConstructor().newInstance();
+            java.lang.reflect.Method getEngineMethod = factoryClass.getMethod("getScriptEngine", classFilterClass);
+            engine = (ScriptEngine) getEngineMethod.invoke(factory, filter);
+        } catch (Exception e) {
+            engine = new ScriptEngineManager().getEngineByName("js");
+        }
+        if (engine == null) {
+            return;
+        }
         Bindings bindings = engine.getBindings(ScriptContext.ENGINE_SCOPE);
         String cmd = String.format("load(\"%s\")", jsurl);
         engine.eval(cmd, bindings);
