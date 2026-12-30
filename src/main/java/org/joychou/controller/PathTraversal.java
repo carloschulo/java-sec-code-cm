@@ -23,6 +23,10 @@ public class PathTraversal {
      */
     @GetMapping("/path_traversal/vul")
     public String getImage(String filepath) throws IOException {
+        if (SecurityUtil.pathFilter(filepath) == null) {
+            logger.info("Illegal file path: " + filepath);
+            return "Bad boy. Illegal file path.";
+        }
         return getImgBase64(filepath);
     }
 
@@ -40,9 +44,14 @@ public class PathTraversal {
         logger.info("Working directory: " + System.getProperty("user.dir"));
         logger.info("File path: " + imgFile);
 
-        File f = new File(imgFile);
-        if (f.exists() && !f.isDirectory()) {
-            byte[] data = Files.readAllBytes(Paths.get(imgFile));
+        if (imgFile == null || imgFile.trim().isEmpty()) {
+            return "File doesn't exist or is not a file.";
+        }
+
+        File baseDir = new File(System.getProperty("user.dir")).getCanonicalFile();
+        File f = new File(imgFile).getCanonicalFile();
+        if (f.exists() && !f.isDirectory() && f.toPath().startsWith(baseDir.toPath())) {
+            byte[] data = Files.readAllBytes(f.toPath());
             return new String(Base64.encodeBase64(data));
         } else {
             return "File doesn't exist or is not a file.";
