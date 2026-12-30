@@ -15,6 +15,11 @@ import javax.script.ScriptEngineManager;
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import org.joychou.security.SecurityUtil;
 
 
 /**
@@ -56,16 +61,25 @@ public class Rce {
     }
 
 
+    private static final Set<String> ALLOWED_COMMANDS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList("whoami", "id", "date"))
+    );
+
     /**
      * <a href="http://localhost:8080/rce/ProcessBuilder?cmd=whoami">POC</a>
      */
     @GetMapping("/ProcessBuilder")
     public String processBuilder(String cmd) {
 
+        if (cmd == null || SecurityUtil.cmdFilter(cmd.trim()) == null
+                || !ALLOWED_COMMANDS.contains(cmd.trim().toLowerCase())) {
+            return "Command not allowed";
+        }
+
         StringBuilder sb = new StringBuilder();
 
         try {
-            String[] arrCmd = {"/bin/sh", "-c", cmd};
+            String[] arrCmd = {cmd.trim().toLowerCase()};
             ProcessBuilder processBuilder = new ProcessBuilder(arrCmd);
             Process p = processBuilder.start();
             BufferedInputStream in = new BufferedInputStream(p.getInputStream());
@@ -75,6 +89,8 @@ public class Rce {
             while ((tmpStr = inBr.readLine()) != null) {
                 sb.append(tmpStr);
             }
+            inBr.close();
+            in.close();
         } catch (Exception e) {
             return e.toString();
         }
