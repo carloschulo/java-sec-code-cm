@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 public class SecurityUtil {
 
     private static final Pattern FILTER_PATTERN = Pattern.compile("^[a-zA-Z0-9_/\\.-]+$");
+    private static final Pattern HOST_PATTERN = Pattern.compile("^[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]{1,5})?$");
     private final static Logger logger = LoggerFactory.getLogger(SecurityUtil.class);
 
 
@@ -203,6 +204,21 @@ public class SecurityUtil {
         }
 
         return input;
+    }
+
+
+    /**
+     * Filter host header to prevent command injection.
+     *
+     * @param host host
+     * @return safe host, otherwise null
+     */
+    public static String hostFilter(String host) {
+        if (host == null || !HOST_PATTERN.matcher(host).matches()) {
+            return null;
+        }
+
+        return host;
     }
 
 
