@@ -2,6 +2,13 @@ package org.joychou.controller;
 
 import groovy.lang.GroovyShell;
 import lombok.extern.slf4j.Slf4j;
+import org.codehaus.groovy.ast.expr.ClassExpression;
+import org.codehaus.groovy.ast.expr.ConstructorCallExpression;
+import org.codehaus.groovy.ast.expr.MethodCallExpression;
+import org.codehaus.groovy.ast.expr.MethodPointerExpression;
+import org.codehaus.groovy.ast.expr.StaticMethodCallExpression;
+import org.codehaus.groovy.control.CompilerConfiguration;
+import org.codehaus.groovy.control.customizers.SecureASTCustomizer;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,6 +22,8 @@ import javax.script.ScriptEngineManager;
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.Arrays;
+import java.util.Collections;
 
 
 /**
@@ -125,8 +134,39 @@ public class Rce {
      */
     @GetMapping("groovy")
     public void groovyshell(String content) {
-        GroovyShell groovyShell = new GroovyShell();
-        groovyShell.evaluate(content);
+        if (content == null || content.trim().isEmpty()) {
+            return;
+        }
+
+        CompilerConfiguration config = new CompilerConfiguration();
+        SecureASTCustomizer customizer = new SecureASTCustomizer();
+
+        // Disallow package, imports, and method definitions
+        customizer.setPackageAllowed(false);
+        customizer.setMethodDefinitionAllowed(false);
+        customizer.setClosuresAllowed(false);
+        customizer.setIndirectImportCheckEnabled(true);
+        customizer.setImportsWhitelist(Collections.emptyList());
+        customizer.setStarImportsWhitelist(Collections.emptyList());
+        customizer.setStaticImportsWhitelist(Collections.emptyList());
+        customizer.setStaticStarImportsWhitelist(Collections.emptyList());
+
+        // Disallow class expressions, method calls, static method calls, constructor calls, and method pointers
+        customizer.setExpressionsBlacklist(Arrays.asList(
+                ClassExpression.class,
+                ConstructorCallExpression.class,
+                MethodCallExpression.class,
+                StaticMethodCallExpression.class,
+                MethodPointerExpression.class
+        ));
+
+        config.addCompilationCustomizers(customizer);
+        try {
+            GroovyShell groovyShell = new GroovyShell(config);
+            groovyShell.evaluate(content);
+        } catch (Throwable t) {
+            log.warn("Blocked or failed groovy script execution: {}", t.getMessage());
+        }
     }
 
 
