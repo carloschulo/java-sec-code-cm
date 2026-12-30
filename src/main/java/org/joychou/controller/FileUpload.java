@@ -1,6 +1,7 @@
 package org.joychou.controller;
 
 import com.fasterxml.uuid.Generators;
+import org.apache.commons.io.FilenameUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -56,16 +57,34 @@ public class FileUpload {
             return "redirect:/file/status";
         }
 
+        String originalFilename = file.getOriginalFilename();
+        if (originalFilename == null || originalFilename.indexOf('\0') != -1 || SecurityUtil.pathFilter(originalFilename) == null) {
+            redirectAttributes.addFlashAttribute("message", "upload failed");
+            return "redirect:/file/status";
+        }
+
+        String fileName = FilenameUtils.getName(originalFilename);
+        if (fileName.isEmpty() || fileName.equals(".") || fileName.equals("..")) {
+            redirectAttributes.addFlashAttribute("message", "upload failed");
+            return "redirect:/file/status";
+        }
+
         try {
+            Path uploadDir = Paths.get(UPLOADED_FOLDER).toAbsolutePath().normalize();
+            Path path = uploadDir.resolve(fileName).normalize();
+            if (!path.startsWith(uploadDir) || path.equals(uploadDir)) {
+                redirectAttributes.addFlashAttribute("message", "upload failed");
+                return "redirect:/file/status";
+            }
+
             // Get the file and save it somewhere
             byte[] bytes = file.getBytes();
-            Path path = Paths.get(UPLOADED_FOLDER + file.getOriginalFilename());
             Files.write(path, bytes);
 
             redirectAttributes.addFlashAttribute("message",
-                    "You successfully uploaded '" + UPLOADED_FOLDER + file.getOriginalFilename() + "'");
+                    "You successfully uploaded '" + UPLOADED_FOLDER + fileName + "'");
 
-        } catch (IOException e) {
+        } catch (Exception e) {
             redirectAttributes.addFlashAttribute("message", "upload failed");
             logger.error(e.toString());
         }
@@ -86,11 +105,29 @@ public class FileUpload {
             return "Please select a file to upload";
         }
 
-        String fileName = multifile.getOriginalFilename();
+        String originalFilename = multifile.getOriginalFilename();
+        if (originalFilename == null || originalFilename.indexOf('\0') != -1 || SecurityUtil.pathFilter(originalFilename) == null) {
+            return "Upload failed";
+        }
+
+        String fileName = FilenameUtils.getName(originalFilename);
+        if (fileName.isEmpty() || fileName.equals(".") || fileName.equals("..") || !fileName.contains(".")) {
+            return "Upload failed";
+        }
+
+        Path uploadDir = Paths.get(UPLOADED_FOLDER).toAbsolutePath().normalize();
+        Path path = uploadDir.resolve(fileName).normalize();
+        if (!path.startsWith(uploadDir) || path.equals(uploadDir)) {
+            return "Upload failed";
+        }
+
         String Suffix = fileName.substring(fileName.lastIndexOf(".")); // 获取文件后缀名
         String mimeType = multifile.getContentType(); // 获取MIME类型
-        String filePath = UPLOADED_FOLDER + fileName;
+        String filePath = path.toString();
         File excelFile = convert(multifile);
+        if (excelFile == null) {
+            return "Upload failed";
+        }
 
 
         // 判断文件后缀名是否在白名单内  校验1
@@ -141,7 +178,6 @@ public class FileUpload {
         try {
             // Get the file and save it somewhere
             byte[] bytes = multifile.getBytes();
-            Path path = Paths.get(UPLOADED_FOLDER + multifile.getOriginalFilename());
             Files.write(path, bytes);
         } catch (IOException e) {
             logger.error(e.toString());
@@ -172,7 +208,10 @@ public class FileUpload {
      * https://stackoverflow.com/questions/24339990/how-to-convert-a-multipart-file-to-file
      */
     private File convert(MultipartFile multiFile) throws Exception {
-        String fileName = multiFile.getOriginalFilename();
+        String fileName = FilenameUtils.getName(multiFile.getOriginalFilename());
+        if (fileName == null || !fileName.contains(".")) {
+            return null;
+        }
         String suffix = fileName.substring(fileName.lastIndexOf("."));
         UUID uuid = Generators.timeBasedGenerator().generate();
         randomFilePath = UPLOADED_FOLDER + uuid + suffix;
